@@ -22,40 +22,22 @@ outputs:
     description: "The new tag that was created"
     value: ${{ steps.version.outputs.tag }}
 
-# Define the runs configuration
+# Define the runs configuration. Every bash step runs scripts/cut-tag.sh, which reads its inputs
+# from INPUT_* environment variables; see docs/design/versioning.md.
 runs:
   using: "composite"
   steps:
     - name: Check id-token permission
       shell: bash
-      run: |
-        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-          echo "::error title=Missing id-token: write permission::js-pnpm-cut-tag requires 'id-token: write' so p6m-release-action can mint a GitHub App token via OIDC. Add the following to your workflow's permissions block:"
-          echo ""
-          echo "  permissions:"
-          echo "    contents: write"
-          echo "    id-token: write"
-          echo ""
-          echo "See: https://github.com/p6m-actions/js-pnpm-cut-tag#required-permissions"
-          exit 1
-        fi
+      run: bash "${GITHUB_ACTION_PATH}/scripts/cut-tag.sh" check-id-token
 
     - name: Bump Version and Compute Tag
       id: version
       shell: bash
       working-directory: ${{ inputs.project-path }}
-      run: |
-        # Bump version using pnpm
-        echo "Bumping version with level: ${{ inputs.version-level }}"
-        pnpm version ${{ inputs.version-level }} --no-git-tag-version
-
-        # Get the new version
-        NEW_VERSION=$(node -p "require('./package.json').version")
-        echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
-
-        # Create tag with v prefix
-        TAG="v$NEW_VERSION"
-        echo "tag=$TAG" >> $GITHUB_OUTPUT
+      env:
+        INPUT_VERSION_LEVEL: ${{ inputs.version-level }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/cut-tag.sh" bump
 
     - name: Commit and Tag Release
       uses: p6m-actions/p6m-release-action@v2
